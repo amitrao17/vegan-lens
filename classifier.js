@@ -18,7 +18,7 @@
     // non-food / hidden animal materials (instruments, brushes, crafts, tableware)
     ['horsehair', 'horse ?hair|horsetail hair|mongolian (?:white )?hair|(?:bleached|unbleached|natural|real|genuine) (?:bow )?hair'],
     ['boar bristle', 'natural bristles?|boar(?: hair)? bristles?|boar hair|badger (?:hair|bristles?)|hog bristles?|sable (?:hair|brush(?:es)?)|squirrel hair|goat hair|pony hair|kolinsky'],
-    ['bone', 'bone (?:nut|saddle|bridge pins?|pins|inlay|handle|china|beads?|comb)|(?:nut|saddle) (?:of|in) bone|bone china'],
+    ['bone', 'bone (?:nut|saddle|bridge pins?|pins|inlays?|inlaid|handles?|china|beads?|combs?|carvings?|pieces|veneer|buttons?)|(?:nut|saddle) (?:of|in) bone|bone china|(?:genuine|real|natural|solid|hand[- ]?cut|hand[- ]?carved|carved|camel|cow|ox|buffalo|yak)(?:[- ](?:genuine|real|natural|solid|hand[- ]?cut|hand[- ]?carved|carved|camel|cow|ox|buffalo))* bone(?! broth)|inlaid with (?:\\w+ ){0,5}bone'],
     ['gut strings', '(?:sheep|natural|lamb)? ?gut strings?|catgut'],
     ['hide glue', 'hide glue|animal glue|hoof glue'],
     ['animal skin', 'calf ?skin|goat ?skin|lamb ?skin|sheep ?skin|cow ?hide|rawhide|deer ?skin|snake ?skin|python skin|(?:calf|goat|animal) (?:skin )?(?:drum ?)?heads?'],

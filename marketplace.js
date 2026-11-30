@@ -60,7 +60,103 @@
   }
   const DAIRY = /^(?:cheese|milk|butter|cream|yogurt|dairy|whey|casein|ghee|mozzarella|cheddar|parmesan)$/i;
   const dairyFreeOnly = (text, matched) => /\b(?:(?:100%\s+)?dairy[- ]free|non[- ]dairy|(?:zero|no|without|w\/o)\s+dairy|made from (?:cashews?|almonds?|oats?|nuts?|soy|coconuts?|peas?))\b/i.test(text) && matched.length && matched.every(m => DAIRY.test(m));
-  const api = { animalListing, cardParts, price, adTiles, adText, dairyFreeOnly };
+
+  // 0.4.81: Marketplace item detail pages (full-page and the search overlay).
+  // Facebook uses obfuscated classes; identify the pane by role/heading/URL, not class names.
+  const ITEM_PATH = /\/marketplace\/item\/(\d+)/;
+  const ITEM_HEADING_SKIP = /^(?:marketplace|details|description|condition|today['\u2019]?s picks?|related listings?|similar items?|more from this seller|people also viewed|filters?|search results|inbox|you might like|home|inbox|notifications?|menu)$/i;
+  const ITEM_CHROME = /^(?:message|save|share|see more|see less|send seller a message|door pickup|public meetup|local pickup|sold|pending|shop now|following|follow|add to cart|buy now)$/i;
+  const cleanLine = s => String(s || '').replace(/\s+/g, ' ').trim();
+  function isItemPath(url) { return ITEM_PATH.test(String(url || '')); }
+  function itemIdFromUrl(url) { const m = String(url || '').match(ITEM_PATH); return m ? m[1] : ''; }
+  function itemHeading(root) {
+    if (!root || !root.querySelectorAll) return null;
+    let best = null, bestW = 0;
+    const nodes = root.querySelectorAll('h1, h2, h3, [role=heading], [aria-level="1"]');
+    for (const n of nodes) {
+      const t = cleanLine(n.innerText != null ? n.innerText : n.textContent);
+      if (!t || t.length < 8 || t.length > 300 || ITEM_HEADING_SKIP.test(t)) continue;
+      const w = t.length + ((n.tagName === 'H1' || n.getAttribute('aria-level') === '1' || n.getAttribute('role') === 'heading') ? 40 : 0);
+      if (w > bestW) { best = n; bestW = w; }
+    }
+    return best;
+  }
+  function looksLikeItemPane(el) {
+    if (!el || !el.querySelector) return false;
+    const h = itemHeading(el);
+    if (!h) return false;
+    const t = cleanLine(el.innerText != null ? el.innerText : el.textContent);
+    if (t.length > 20000) return false; // a whole search feed, not one item
+    return /\$\s?[\d,]/.test(t) || /\blisted\b/i.test(t) || /\bcondition\s*:/i.test(t);
+  }
+  function paneFromHeading(h, id) {
+    if (!h) return null;
+    const card = h.closest && h.closest('a[href*="/marketplace/item/"]');
+    if (card) {
+      const href = card.getAttribute('href') || '';
+      if (!id || !href.includes('/marketplace/item/' + id)) return null;
+    }
+    let p = h.parentElement, best = null;
+    for (let i = 0; p && i < 10; i++, p = p.parentElement) {
+      const t = cleanLine(p.innerText != null ? p.innerText : p.textContent);
+      if (/\$\s?[\d,]/.test(t) && t.length < 8000) best = p;
+      if (p.getAttribute && (p.getAttribute('role') === 'dialog' || p.getAttribute('role') === 'alertdialog' || p.getAttribute('aria-modal') === 'true' || p.getAttribute('role') === 'main')) {
+        if (best) break;
+      }
+    }
+    return best || h.parentElement || h;
+  }
+  function itemRoot(doc, loc) {
+    if (!doc || !doc.querySelectorAll) return null;
+    const href = (loc && (loc.href || loc.pathname)) || '';
+    const id = itemIdFromUrl(href);
+    const dialogs = [...doc.querySelectorAll('[role=dialog], [role=alertdialog], [aria-modal=true]')];
+    const panes = dialogs.filter(looksLikeItemPane);
+    if (id) {
+      const hit = panes.find(d => {
+        const a = d.querySelector && d.querySelector('a[href*="/marketplace/item/' + id + '"]');
+        return a || (itemHeading(d) && true);
+      });
+      if (hit) return paneFromHeading(itemHeading(hit), id) || hit;
+      if (panes[0]) return paneFromHeading(itemHeading(panes[0]), id) || panes[0];
+    } else if (panes[0]) return paneFromHeading(itemHeading(panes[0]), id) || panes[0];
+    if (!isItemPath(href) && !panes.length) return null;
+    const main = (doc.querySelector && doc.querySelector('[role=main]')) || doc.body;
+    return paneFromHeading(itemHeading(main), id);
+  }
+  function mergeTexts(chunks) {
+    const uniq = [...new Set(chunks.map(cleanLine).filter(Boolean))].sort((a, b) => b.length - a.length);
+    const out = [];
+    for (const t of uniq) { if (!out.some(x => x.includes(t))) out.push(t); }
+    return out.join('\n');
+  }
+  function itemParts(root, loc) {
+    const h = itemHeading(root);
+    const title = h ? cleanLine(h.innerText != null ? h.innerText : h.textContent) : '';
+    const chunks = [];
+    if (!root || !root.querySelectorAll) return { title, description: '', price: null, heading: h, root: root, key: title };
+    for (const n of root.querySelectorAll('span[dir=auto], div[dir=auto], p, li, dd')) {
+      if (h && ((h === n) || (h.contains && h.contains(n)))) continue;
+      if (n.querySelector && n.querySelector('span[dir=auto], div[dir=auto], p, li, dd')) continue; // prefer leaves
+      const t = cleanLine(n.innerText != null ? n.innerText : n.textContent);
+      if (!t || t === title || ITEM_CHROME.test(t) || ITEM_HEADING_SKIP.test(t) || /^\$\s?[\d,]+/.test(t)) continue;
+      if (t.length > 40 || /^condition\s*:/i.test(t) || /\bdetails\b/i.test(t)) chunks.push(t);
+    }
+    const description = mergeTexts(chunks).slice(0, 4000);
+    const top = cleanLine(root.innerText != null ? root.innerText : root.textContent).split('\n').map(cleanLine).filter(Boolean).slice(0, 12).join(' | ');
+    const pm = top.match(/\$\s?([\d,]+(?:\.\d+)?)/); const free = /(?:^|\|)\s*free\s*(?:\||$)/i.test(top);
+    return { title, description, price: pm ? +pm[1].replace(/,/g, '') : (free ? 0 : null), heading: h, root: root, key: title + '\n' + description };
+  }
+  function isDetailSelfLink(a, loc, root) {
+    const id = itemIdFromUrl((loc && (loc.href || loc.pathname)) || '');
+    if (!id || !a || !a.getAttribute) return false;
+    const href = a.getAttribute('href') || '';
+    if (!href.includes('/marketplace/item/' + id)) return false;
+    if (!root) return false;
+    return !!(root.contains && root.contains(a));
+  }
+
+  const api = { animalListing, cardParts, price, adTiles, adText, dairyFreeOnly, isItemPath, itemIdFromUrl, itemHeading, itemRoot, itemParts, isDetailSelfLink, looksLikeItemPane };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.VeganMarketplace = api;
   if (typeof document === 'undefined' || !root.chrome || !chrome.storage) return;
@@ -80,18 +176,23 @@
     const lab = pill(el, 'vl-mp-why', why + ' · show', 'Click to show anyway');
     lab.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); try { chrome.runtime.sendMessage({ type: 'stat', k: 'reveal' }); } catch (x) {} el.classList.remove('vl-mp-dim'); lab.remove(); }, true);
   }
-  function judge(el, title, desc, cost) {
-    counts.scanned++; const a = animalListing(title, desc, cost);
+  function judge(el, title, desc, cost, opts) {
+    opts = opts || {};
+    if (!opts.silent) counts.scanned++;
+    const a = animalListing(title, desc, cost);
     if (a === 'adoption') { pill(el, 'vl-mp-adopt', '🐾 Adoption', 'Vegan Lens: adoption or rehoming listing'); return; }
-    if (a === 'sale') { el.dataset.vlWhy = 'animal for sale'; count('nonvegan'); dim(el, 'Animal for sale (not adoption)'); return; }
+    if (a === 'sale') { el.dataset.vlWhy = 'animal for sale'; if (!opts.silent) count('nonvegan'); if (opts.labelOnly) pill(el, 'vl-mp-non', 'Animal for sale (not adoption)'); else dim(el, 'Animal for sale (not adoption)'); return; }
     const r = C.classify(title + ' ' + (desc || ''), S);
     if (r.verdict === 'vegan' || r.verdict === 'non-vegan') el.dataset.vlWhy = r.verdict === 'vegan' ? 'Vegan' : 'contains ' + r.matched.join(', ');
-    if (r.verdict === 'vegan') { count('vegan'); pill(el, 'vl-mp-vegan', '🌱 Vegan', 'Signals: ' + r.positives.join(', ')); }
-    else if (r.verdict === 'non-vegan') { count('nonvegan'); if (S.mode === 'badge') pill(el, 'vl-mp-non', '✕ Not vegan: ' + r.matched.join(', ')); else dim(el, 'Not vegan: ' + r.matched.join(', ')); }
-    else if (r.caution && r.caution.length) { count('unknown'); counts.caution++; pill(el, 'vl-mp-caution', '⚠ Caution: may contain animal products', r.caution.join(' ')); }
+    if (r.verdict === 'vegan') { if (!opts.silent) count('vegan'); pill(el, 'vl-mp-vegan', '🌱 Vegan', 'Signals: ' + r.positives.join(', ')); }
+    else if (r.verdict === 'non-vegan') { if (!opts.silent) count('nonvegan'); if (opts.labelOnly || S.mode === 'badge') pill(el, 'vl-mp-non', 'Not vegan: ' + r.matched.join(', ')); else dim(el, 'Not vegan: ' + r.matched.join(', ')); }
+    else if (r.caution && r.caution.length) { if (!opts.silent) { count('unknown'); counts.caution++; } pill(el, 'vl-mp-caution', '⚠ Caution: may contain animal products', r.caution.join(' ')); }
   }
   function scanCards() {
+    const detail = isItemPath(location.href) ? itemRoot(document, location) : null;
     for (const a of document.querySelectorAll('a[href*="/marketplace/item/"]:not([data-vl-mp])')) {
+      if (a.closest && a.closest('#vl-mp-banner, [data-vl-mp-item]')) continue;
+      if (isDetailSelfLink(a, location, detail)) continue; // 0.4.81: the open item is not a search card
       const t = (a.innerText || '').trim(); if (!t) continue;
       a.dataset.vlMp = '1'; if (getComputedStyle(a).position === 'static') a.style.position = 'relative';
       const p = cardParts(t); if (p.title) judge(a, p.title, '', p.price); imageStats(a, !!a.dataset.vlWhy || !!a.querySelector('.vl-mp-pill'));
@@ -118,26 +219,54 @@
     }
     if (n) try { chrome.runtime.sendMessage({ type: 'stat', k: 'img', n, contextless: cl, undecided: clu }); } catch (e) {}
   }
+  function dropBanner() { const b = document.getElementById('vl-mp-banner'); b && b.remove(); }
   function scanItem() {
-    if (!/\/marketplace\/item\//.test(location.pathname) || document.getElementById('vl-mp-banner')) return;
-    const h = document.querySelector('[role="main"] h1, h1'); if (!h || !h.innerText.trim()) return;
-    const main = h.closest('[role="main"]') || document.body;
-    const descEl = [...main.querySelectorAll('span[dir="auto"], div[dir="auto"]')].map(e => e.innerText || '').filter(s => s.length > 40).sort((x, y) => y.length - x.length)[0] || '';
-    const cost = price(((h.parentElement && h.parentElement.parentElement) || main).innerText.split('\n').slice(0, 6).join(' | '));
-    const box = document.createElement('div'); box.id = 'vl-mp-banner';
-    judge(box, h.innerText, descEl.slice(0, 3000), cost);
+    // 0.4.81: classify the open item (overlay dialog or a direct /item/ load) from its own
+    // title + description. Never use the search-page [role=main] heading behind an overlay,
+    // and never dim the whole detail pane — a labelled banner sits under the title.
+    const viewing = isItemPath(location.href) || !!itemRoot(document, location);
+    if (!viewing) { dropBanner(); return; }
+    const root = itemRoot(document, location);
+    if (!root) return;
+    const parts = itemParts(root, location);
+    if (!parts.title) return;
+    const existing = (root.querySelector && root.querySelector('#vl-mp-banner')) || document.getElementById('vl-mp-banner');
+    if (existing && existing.dataset.vlKey === parts.key) return;
+    if (existing) existing.remove();
+    const box = document.createElement('div'); box.id = 'vl-mp-banner'; box.dataset.vlKey = parts.key; box.dataset.vlMpItem = '1';
+    judge(box, parts.title, parts.description, parts.price, { labelOnly: true, silent: !!existing });
     if (!box.firstChild) return;
-    h.insertAdjacentElement('afterend', box);
+    const h = parts.heading;
+    if (h && h.insertAdjacentElement) h.insertAdjacentElement('afterend', box);
+    else if (h && h.parentElement && h.parentElement.insertBefore) h.parentElement.insertBefore(box, h.nextSibling || null);
+    else if (root.insertBefore) root.insertBefore(box, root.firstChild || null);
   }
   function clearAll() {
     document.querySelectorAll('.vl-mp-pill').forEach(n => n.remove()); document.querySelectorAll('.vl-mp-dim').forEach(n => n.classList.remove('vl-mp-dim'));
-    document.querySelectorAll('[data-vl-mp]').forEach(n => delete n.dataset.vlMp); const b = document.getElementById('vl-mp-banner'); b && b.remove();
+    document.querySelectorAll('[data-vl-mp]').forEach(n => delete n.dataset.vlMp); dropBanner();
     counts = { vegan: 0, nonvegan: 0, unknown: 0, context: 0, ads: 0, scanned: 0, caution: 0 }; send();
   }
   let t = null, lastUrl = location.href;
   const onMp = () => /^\/marketplace(?:\/|$)/.test(location.pathname); // 0.4.48: also injected on facebook.com (SPA navigation into Marketplace)
-  const run = () => { if (!on() || !onMp()) return; if (location.href !== lastUrl) { lastUrl = location.href; clearAll(); } scanCards(); scanAds(); scanItem(); };
-  chrome.storage.sync.get(DEFAULTS, s => { S = s; run(); new MutationObserver(() => { clearTimeout(t); t = setTimeout(run, 500); }).observe(document.body, { childList: true, subtree: true }); });
+  const run = () => {
+    if (!on() || !onMp()) return;
+    if (location.href !== lastUrl) {
+      const wasItem = isItemPath(lastUrl), nowItem = isItemPath(location.href);
+      lastUrl = location.href;
+      // Opening or closing an item overlay must not wipe search cards behind it.
+      if (nowItem || wasItem) dropBanner();
+      else clearAll();
+    }
+    scanCards(); scanAds(); scanItem();
+  };
+  const scheduleRun = (ms) => { clearTimeout(t); t = setTimeout(run, ms == null ? 500 : ms); };
+  chrome.storage.sync.get(DEFAULTS, s => { S = s; run(); new MutationObserver(() => { scheduleRun(500); }).observe(document.body, { childList: true, subtree: true }); });
+  // 0.4.81: URL can change via pushState without a mutation we would otherwise wait 500ms for.
+  if (!root.__vlMpNavHook) {
+    root.__vlMpNavHook = true;
+    const hook = fn => { const orig = history[fn]; if (typeof orig !== 'function') return; history[fn] = function () { const r = orig.apply(this, arguments); try { scheduleRun(50); } catch (e) {} return r; }; };
+    try { hook('pushState'); hook('replaceState'); window.addEventListener('popstate', () => scheduleRun(50)); } catch (e) {}
+  }
   chrome.storage.onChanged.addListener((ch, area) => { if (area !== 'sync') return; for (const k in ch) S[k] = ch[k].newValue; clearAll(); run(); });
   // 0.4.55: re-run on rule-list changes (editor apply/reset, signed update), debounced.
   let rulesTimer = null;

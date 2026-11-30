@@ -1,3 +1,13 @@
+## 0.4.81
+
+Facebook Marketplace item detail pages now get a Vegan Lens label.
+
+- The search card for a listing was flagged, but opening it showed nothing. The old detail scanner took the first `[role=main] h1` on the page; when the item opens as an overlay over search results, that heading belongs to the search page behind it, not the item.
+- The open item is now found by URL (`/marketplace/item/<id>`), role (`dialog` / `main`) and heading, then classified from its own title, description and details. A branded "Not vegan: bone" (or Vegan / Caution / Adoption) banner sits under the title. The detail pane is never dimmed.
+- Facebook SPA navigation is handled (pushState/replaceState/popstate, plus the existing debounced MutationObserver). A lazily expanded description ("See more") updates the banner in place without duplicates. Opening or closing the overlay no longer clears the search cards behind it, and the open item's own link inside the pane is not treated as another card.
+- Real bone in a description now counts as a material even without a product word right after it: "genuine/natural/hand-cut/carved … bone", "bone inlays/pieces/carvings", "inlaid with … bone". "Bone white", "bone conduction", "faux bone", "T-bone" and "dog bone" toys are unchanged.
+- The usual evidence rules apply: "genuine natural bone (NOT plastic)" is real bone; "faux bone", "bone white" and resin are not flagged.
+
 ## 0.4.80
 
 Restaurant menus: dish descriptions are read, stated eggs and seafood in those descriptions count, and a "choice of" protein that includes tofu or vegetables no longer hides the whole dish.
