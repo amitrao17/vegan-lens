@@ -46,9 +46,9 @@ function feed() {
   );
 }
 
-test('versions agree at 0.4.81', () => {
-  assert.equal(JSON.parse(R('manifest.json')).version, '0.4.81');
-  assert.equal(JSON.parse(R('package.json')).version, '0.4.81');
+test('versions agree at 0.4.82', () => {
+  assert.equal(JSON.parse(R('manifest.json')).version, '0.4.82');
+  assert.equal(JSON.parse(R('package.json')).version, '0.4.82');
 });
 
 test('visible INTP death-post text is not seafood, with or without requireHeadline', () => {

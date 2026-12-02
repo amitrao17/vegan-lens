@@ -1,3 +1,11 @@
+## 0.4.82
+
+Marketplace: a retail "Sale" promo is not evidence that a live animal is being sold.
+
+- A sponsored "One Fast Cat" card (a cat exercise wheel) with "Black Friday Sale" and an "Ad" label was dimmed as "Animal for sale (not adoption)". The live-animal rule treated a bare "sale" as a selling signal, so any card whose title contained an animal word ("Cat") plus a store promo ("Black Friday Sale") was flagged. "Ad" itself was not the trigger.
+- Promotional sale copy is now ignored: Black Friday, Cyber Monday, holiday, clearance, flash, seasonal, "Dog Days Sale", "on sale", "40% off" and similar store events. A bare "sale" is no longer a live-animal signal; "for sale" still is. An animal word in a brand or product name ("One Fast Cat", "Fat Cat", "Mad Dog") is not enough without clear evidence (puppies, kittens, "for sale", breeder, AKC, weeks old, vaccinated, and so on).
+- Pet supplies in the title (exercise wheels, cat wheels, tunnels) stay clear, including "Cat Tree - Sale". Real listings still flag: "AKC French Bulldog puppies for sale", "Bengal kittens $800", "Ragdoll kitten available, 8 weeks old, vaccinated", "Chicks for sale", stud/breeder ads.
+
 ## 0.4.81
 
 Facebook Marketplace item detail pages now get a Vegan Lens label.
