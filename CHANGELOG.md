@@ -1,3 +1,13 @@
+## 0.4.83
+
+Five false positives fixed, and the "show" button now toggles back to "hide".
+
+- Google: "sushi rice" was hidden as "about seafood". Bare "sushi" is seafood evidence, and sushi-prep compounds were not excluded the way "butter beans" is. Sushi rice, sushi vinegar, sushi seasoning, sushi nori, sushi ginger, sushi mats and sushi kits/tools are now ignored before scoring, so the Lundberg "Which Rice Has the Least Arsenic?" result stays visible. Sushi and sashimi dishes and restaurants still flag.
+- Show/hide: clicking "show" on a pill deleted the pill, so the item could not be hidden again. "Show" now reveals the item and keeps the branded Vegan Lens pill, whose button changes to "hide" (the chip reads "Shown: about …"). Clicking "hide" dims/blurs it again and switches back to "show". This applies to general web chips, image blur labels, Facebook Marketplace pills, and Amazon/grocery item labels. The reveal count only goes up on "show", and rescans neither re-dim a revealed item nor add a second pill.
+- Amazon caution: a 25 lb bag of peanuts for birds showed "Caution: … Watch straps are often leather" because the watch rule matched the verb "watch" ("Watch birds and squirrels enjoy…") in the bullet points. The rule now needs a real timepiece: wristwatch, smartwatch, pocket watch, watch band/strap, or a watch named by type, material or brand (analog, digital, quartz, men's, Apple, Casio, titanium, …). All product-type cautions (shoes, coats, belts, cars, furniture and so on) now look only at the product title and category, not the description.
+- Amazon materials: an aluminum camping lantern was "Likely NOT vegan — Matched: down feathers" with a "synthetic-fill jacket" swap, because the down rule ended in a bare "feather(s)" that matched "feather-light". Feather idioms (feather-light, featherweight, light as a feather, feather touch, feather soft) are ignored, and feathers count only with material evidence: feather fill, goose/duck/ostrich/peacock/real/natural feathers, feather pillow/duvet/comforter/duster/boa/trim/earrings, or feathers listed under materials. Down jackets and goose down still flag.
+- Amazon search: meat thermometers were dimmed "Not vegan: contains meat" with a "Try: plant-based meat" swap just because "Meat" was in the product name. When an animal word says what a tool is for (meat/fish/egg/steak/jerky/turkey … thermometer, probe, slicer, grinder, scaler, timer, fryer, press, stuffer, knives, …) it is treated as a use, not an ingredient, so the item gets no non-vegan badge and no swap. Beef Jerky, Meat Lovers Pizza, Chicken Breast and Egg Noodles still flag.
+
 ## 0.4.82
 
 Marketplace: a retail "Sale" promo is not evidence that a live animal is being sold.

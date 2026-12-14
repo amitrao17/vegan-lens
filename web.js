@@ -125,12 +125,33 @@
   const say = (k, d) => (SW && SW.say && SW.say(S.audience, k)) || d; // 0.4.63: unknown key falls back to the default
   function fabricSwap(r) { return C.fabricQuery ? C.fabricQuery(r) : null; }
   const MARK = (typeof VeganLensBrand !== 'undefined' ? VeganLensBrand.mark : typeof require === 'function' ? require('./brand.js').mark : (e => e));
+
+  // 0.4.83: clicking "show" reveals the item but keeps the branded chip, whose button now says "hide".
+  // Clicking "hide" puts the dim/blur back. The reveal stat counts reveals only.
+  function toggleReveal(el, c, hiddenLabel, unblur, reblur) {
+    const btn = c && (c._vlShowBtn || (c.querySelector && c.querySelector('.vl-w-show')));
+    const setLabel = txt => { if (!c) return; const n = [...c.childNodes].find(x => x.nodeType === 3); if (n) n.nodeValue = U.chipLabel(txt) + ' \u00b7 '; };
+    if (el.classList.contains('vl-w-revealed')) {
+      el.classList.remove('vl-w-revealed');
+      const cls = el._vlDimCls; if (cls) el.classList.add(cls);
+      if (reblur) reblur();
+      if (btn) btn.textContent = 'show';
+      setLabel(hiddenLabel);
+      return;
+    }
+    try { chrome.runtime.sendMessage({ type: 'stat', k: 'reveal' }); } catch (e) {}
+    el._vlDimCls = U.DIM_CLASSES.find(k => el.classList.contains(k)) || el._vlDimCls || null;
+    el.classList.remove(...U.DIM_CLASSES); el.classList.add('vl-w-revealed');
+    if (unblur) unblur();
+    if (btn) btn.textContent = 'hide';
+    setLabel(String(hiddenLabel).replace(/^Hidden:/, 'Shown:'));
+  }
   function chip(text, onShow) {
     const c = document.createElement('span');
     c.className = 'vl-w-chip';
     c.append(document.createTextNode(U.chipLabel(text) + ' · ')); MARK(c); // 0.4.45: never an empty label
     if (onShow) { const a = document.createElement('button'); a.type = 'button'; a.className = 'vl-w-show'; a.textContent = 'show';
-      a.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); onShow(); }, true); c.append(a); }
+      a.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); onShow(); }, true); c.append(a); c._vlShowBtn = a; }
     return c;
   }
 
@@ -208,7 +229,8 @@
     const dimCls = inCard ? 'vl-w-dim-in' : 'vl-w-dim', hideCls = 'vl-w-hide-in';
     const label = say('hidden', 'Hidden: about ') + (r.topic || 'animal products');
     let c;
-    const reveal = () => { try { chrome.runtime.sendMessage({ type: 'stat', k: 'reveal' }); } catch (e) {} el.classList.remove(...U.DIM_CLASSES); el.classList.add('vl-w-revealed'); unblurCard(el); c && c.remove(); };
+    // 0.4.83: show/hide is a toggle; the chip stays so the item can be hidden again.
+    const reveal = () => toggleReveal(el, c, label, () => unblurCard(el, true), () => reblurCard(el));
     c = mode === 'label' ? chip(say('label', 'Non-vegan: ') + (r.topic || 'animal products')) : chip(label, reveal);
     c.classList.add('vl-w-chip-' + mode);
     c.title = 'Vegan Lens: ' + (r.reasons || []).join(', ') + '\n' + U.matchText(r) + '\n' + 'Added by Vegan Lens extension';
@@ -245,7 +267,24 @@
     imgs.forEach(i => { if (inVeganUnit(i)) return; i.classList.add('vl-img-blur', 'vl-img-card'); i.title = i.title || 'Vegan Lens: blurred (click to show) — Added by Vegan Lens extension'; blurLabel(i, el.dataset.vlTopic || 'animal products'); });
     el._vlCardImgs = imgs; if (imgs.length) dbg('img:card-blur', el, { n: imgs.length });
   }
-  function unblurCard(el) { (el._vlCardImgs || []).forEach(unblurImg); el._vlCardImgs = null; }
+  function unblurCard(el, keepLabels) {
+    if (keepLabels) {
+      el._vlCardImgsKept = el._vlCardImgs || [];
+      el._vlCardImgsKept.forEach(i => { i.classList.remove('vl-img-blur', 'vl-img-card'); if (i.dataset) i.dataset.vlShown = '1'; i.classList.add('vl-img-shown');
+        const host = blurHost(i); const l = host && [...host.children].find(c => c.classList && c.classList.contains('vl-blur-label')); setTail(l, ' \u00b7 hide'); });
+      el._vlCardImgs = null; return;
+    }
+    (el._vlCardImgs || []).forEach(unblurImg); el._vlCardImgs = null;
+  }
+  // 0.4.83: re-blur the card photos after the user clicks "hide" on the chip.
+  function reblurCard(el) {
+    const imgs = el._vlCardImgsKept || []; el._vlCardImgsKept = null;
+    if (!S.blurImages || pageCtx.vegan) { el._vlCardImgs = imgs; return; }
+    imgs.forEach(i => { i.classList.remove('vl-img-shown'); if (i.dataset) delete i.dataset.vlShown; i.classList.add('vl-img-blur', 'vl-img-card');
+      blurLabel(i, el.dataset.vlTopic || 'animal products'); // kept label stays; recreated if missing
+      const host = blurHost(i); const l = host && [...host.children].find(c => c.classList && c.classList.contains('vl-blur-label')); setTail(l, ' \u00b7 show'); });
+    el._vlCardImgs = imgs;
+  }
   // The only place a tint/hide class is added. Invariants: chip attached to this element first; no multi-card element;
   // headline + video ids still equal the ones the verdict was computed from.
   function showDim(el, c, inside, cls, path, r) {
@@ -339,7 +378,7 @@
     count(r.verdict); if (r.verdict === 'nonvegan') count('ads');
     if (r.verdict === 'vegan') { el.classList.add('vl-w-vegan'); el.title = el.title || 'Vegan Lens: vegan-friendly ad — Added by Vegan Lens extension'; return; }
     const mode = S.webMode; let c;
-    const reveal = () => { try { chrome.runtime.sendMessage({ type: 'stat', k: 'reveal' }); } catch (e) {} el.classList.remove(...U.DIM_CLASSES); el.classList.add('vl-w-revealed'); c && c.remove(); };
+    const reveal = () => toggleReveal(el, c, A.chipText('nonvegan', r.topic), null, null);
     c = mode === 'label' ? chip(A.chipText('nonvegan', r.topic)) : chip(A.chipText('nonvegan', r.topic), reveal);
     c.classList.add('vl-w-chip-' + mode);
     c.title = 'Vegan Lens (ad): ' + (r.reasons || []).join(', ') + '\n' + U.matchText(r, 'ad detected by ' + (el._vlAdVia || '?')) + '\n' + 'Added by Vegan Lens extension';
@@ -383,7 +422,7 @@
   const unitKey = (el, parts) => parts.headline + '|' + [...U.videoIds(el)].join(',');
   function resetUnit(el) {
     el.classList.remove('vl-w-unit', 'vl-w-vegan', 'vl-w-revealed', ...U.DIM_CLASSES); el._vlKey = null;
-    (el._vlCardImgs || []).forEach(i => { i.classList.remove('vl-img-blur', 'vl-img-card'); clearBlurLabel(i); }); el._vlCardImgs = null;
+    (el._vlCardImgs || []).concat(el._vlCardImgsKept || []).forEach(i => { i.classList.remove('vl-img-blur', 'vl-img-card'); clearBlurLabel(i); }); el._vlCardImgs = null; el._vlCardImgsKept = null;
     const cp = el.querySelector && el.querySelector(':scope > .vl-w-caution'); if (cp) { cp.remove(); counts.caution = Math.max(0, (counts.caution || 0) - 1); } delete el.dataset.vlCaution;
     delete el.dataset.vlW; delete el.dataset.vlAd; el.classList.remove('vl-w-ad'); if (el._vlChip) { el._vlChip.remove(); el._vlChip = null; } seen.delete(el);
   }
@@ -489,7 +528,9 @@
     host.classList.add('vl-blur-host');
     const l = document.createElement('span'); l.className = 'vl-blur-label'; l.setAttribute('role', 'button'); l.tabIndex = 0;
     l.textContent = 'blurred: ' + String(reason || 'animal products').slice(0, 40) + ' \u00b7 show'; MARK(l);
-    const show = e => { e.preventDefault(); e.stopPropagation(); unblurImg(img); };
+    // 0.4.83: the blur label toggles show/hide instead of disappearing.
+    l._vlReason = String(reason || 'animal products').slice(0, 40);
+    const show = e => { e.preventDefault(); e.stopPropagation(); toggleBlur(img, l); };
     l.addEventListener('click', show, true); l.addEventListener('keydown', e => (e.key === 'Enter' || e.key === ' ') && show(e));
     host.appendChild(l);
   }
@@ -497,6 +538,20 @@
     img.classList.remove('vl-img-blur', 'vl-img-card'); if (img.dataset) img.dataset.vlShown = '1'; img.classList.add('vl-img-shown');
     clearBlurLabel(img);
   }
+  function toggleBlur(img, l) {
+    const txt = r => 'blurred: ' + r;
+    if (img.classList.contains('vl-img-shown') && !img.classList.contains('vl-img-blur')) {
+      img.classList.remove('vl-img-shown'); if (img.dataset) delete img.dataset.vlShown;
+      img.classList.add('vl-img-blur'); if (img._vlCardBlur) img.classList.add('vl-img-card');
+      blurLabel(img, (l && l._vlReason) || 'animal products'); // 0.4.83: label kept from "show"; recreate only if missing
+      setTail(l, ' \u00b7 show');
+      return;
+    }
+    img._vlCardBlur = img.classList.contains('vl-img-card');
+    img.classList.remove('vl-img-blur', 'vl-img-card'); if (img.dataset) img.dataset.vlShown = '1'; img.classList.add('vl-img-shown');
+    setTail(l, ' \u00b7 hide');
+  }
+  function setTail(l, tail) { if (!l) return; const n = [...l.childNodes].filter(x => x.nodeType === 3).pop(); if (n) n.nodeValue = n.nodeValue.replace(/ \u00b7 (?:show|hide)$/, tail); }
   function blurReason(r) { return (r && (r.topic || (r.labels && r.labels[0]) || (r.matches && r.matches[0] && r.matches[0].label))) || 'animal products'; }
   const veganUnitCache = new WeakMap();
   function inVeganUnit(img) {

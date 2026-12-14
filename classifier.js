@@ -11,7 +11,7 @@
     ['anchovy', 'anchov(?:y|ies)'], ['worcestershire (anchovy)', 'worcestershire'], ['shrimp', 'shrimp|crab|lobster|shellfish|oyster'], ['chicken', 'chicken'],
     ['beef', 'beef'], ['pork', 'pork|ham|pigs? in (?:a )?blankets?'], ['bacon', 'bacon'], ['lard', 'lard'], ['tallow', 'tallow'],
     ['meat', 'meat|turkey|lamb|venison|jerky'], ['leather', 'leather|suede'], ['wool', 'wool|merino|cashmere|alpaca'],
-    ['silk', 'silk'], ['down feathers', 'down(?: feathers?| fill| filled| comforter| jacket)|goose down|duck down|feathers?'],
+    ['silk', 'silk'], ['down feathers', 'down(?: feathers?| fill| filled| comforter| jacket)|goose down|duck down|(?:goose|duck|ostrich|peacock|emu|turkey|chicken|real|natural|genuine)(?:[- ](?:goose|duck|ostrich|peacock|real|natural))?[- ]feathers?|feathers?[- ](?:fill(?:ed|ing)?|pillows?|duvets?|comforters?|dusters?|boas?|trim(?:med)?|earrings?|beds?|cushions?|ticks?|toppers?|stuffed|decor(?:ation)?s?)|(?:filled|stuffed) with (?:\w+ )?feathers|materials?\s*:?\s*(?:\w+[,/ ]+){0,3}feathers?'],
     ['bone char', 'bone ?char|bone ?meal'], ['isinglass', 'isinglass'], ['albumin', 'albumi?ne?'],
     ['lactose', 'lactose'], ['ghee', 'ghee'], ['lactic casein', 'lactalbumin|lactoglobulin'],
     ['pepsin', 'pepsin|rennet'], ['l-cysteine', 'l-cysteine'], ['vitamin D3 (lanolin)', 'vitamin d3|cholecalciferol'],
@@ -57,7 +57,7 @@
     [/\b(?:sedan|suv|coupe|hatchback|minivan|pickup truck|crossover|convertible|ex-l|awd|4wd|cars?|vehicles?)\b/i, 'Cars often have leather seats, steering wheel or shift knob unless listed as cloth or synthetic.'],
     [/\b(?:shoes?|boots?|sneakers?|loafers?|sandals?|heels|oxfords?)\b/i, 'Shoes may use leather parts or animal-based glues.'],
     [/\b(?:sofas?|couch(?:es)?|sectional|recliner|armchair|ottoman)\b/i, 'Furniture may be leather or down-filled.'],
-    [/\b(?:watch(?:es)?|smartwatch)\b/i, 'Watch straps are often leather.'],
+    [/\b(?:wrist ?watch(?:es)?|smart ?watch(?:es)?|pocket ?watch(?:es)?|watch[- ](?:bands?|straps?|cases?)|watch(?:es)? for (?:men|women|kids|boys|girls|him|her)|(?:analog(?:ue)?|digital|quartz|automatic|mechanical|chronograph|dive|dress|field|pilot|sports?|fitness|luxury|mens?|men's|womens?|women's|ladies'?|kids'?|apple|garmin|fitbit|casio|seiko|timex|fossil|citizen|rolex|omega|smart|titanium|stainless|steel|aluminium|aluminum|gold|silver|leather|metal|rubber|silicone|nato|canvas|tactical|military|skeleton|solar|gps|running|hybrid|unisex|vintage|designer|ladies|mens)[- ]watch(?:es)?)\b/i, 'Watch straps are often leather.'],
     [/\b(?:belts?|wallets?|handbags?|purses?|briefcase)\b/i, 'Often made of leather.'],
     [/\b(?:jackets?|coats?|parkas?|puffers?|vests?|pillows?|comforters?|duvets?)\b/i, 'May contain down, wool or fur trim.'],
     [/\bcondoms?\b/i, 'Many latex condoms use casein (milk protein) \u2014 look for vegan-certified.'],
@@ -85,6 +85,7 @@
   const BEAUTY_WORD = /\b(?:lip ?(?:balms?|butters?|masks?|scrubs?|oils?|sticks?|gloss|treatments?|care)|lipsticks?|balms?|lotions?|moisturi[sz]ers?|skin ?care|body (?:wash|scrub|lotion|cream)|cosmetics?|makeup|hair ?masks?|conditioners?|shampoos?|serums?|hand cream|face cream|spf|sunscreen)\b/;
   const COSMETIC_BUTTER = /\b(?:shea|cocoa|cacao|mango|murumuru|kokum|cupuacu|cupua[cç]u|avocado|olive|illipe|sal|babassu|tucuma|tucum[aã]|aloe|coconut|almond|hemp|jojoba|lip|body|hair|face|hand|foot|whipped body)[- ]butters?\b|\bbutter[- ](?:balms?|lip|stick|cream|mask)\b/g;
   const BEAUTY_BARE_BUTTER = /\b(?<!dairy |cow'?s? |milk |goat'?s? |clarified |real |sweet cream |salted |unsalted )butters?\b(?![- ]?(?:milk|fat|oil|cream\b(?! (?:lip|balm))))/g;
+  const TOOL_USE = /\b(?:meats?|steaks?|fish|eggs?|cheese|bbq|barbe(?:cue|que)|jerky|poultry|turkey|chickens?|burgers?|sausages?|beef|pork|bacon|ham|seafood|shrimp)\b(?:[- ](?:instant|read|digital|wireless|bluetooth|meat|bbq|grill|kitchen|cooking|candy|oven|probe|food|smart|electric|manual|stainless|steel)){0,3}[- ](?:thermometers?|probes?|slicers?|grinders?|tenderizers?|injectors?|claws?|cookers?|smokers?|grills?|scales?|scalers?|knives|knife|cleavers?|cutting[- ]boards?|press(?:es)?|racks?|mou?lds?|dehydrators?|stuffers?|separators?|poachers?|timers?|baskets?|pans?|fryers?|spatulas?|shears?|skewers?|tongs)\b/g;
   function preNeutralize(text, beauty, drink) {
     let t = ' ' + String(text || '').toLowerCase().replace(/[\u2010-\u2015]/g, '-') + ' ';
     if (drink || isDrink(t)) t = t.replace(PAIRING, ' foodpairing ');
@@ -92,6 +93,10 @@
     if (beauty || BEAUTY_WORD.test(t)) t = t.replace(BEAUTY_BARE_BUTTER, ' plantbutter ');
     t = t.replace(/\b(?:non|not)[- ]vegan\b/g, ' NONVEGANMARK ');
     t = shadeNeutralize(t, beauty);
+    // 0.4.83: figurative feather idioms are not feather material.
+    t = t.replace(/\bfeather[- ]?(?:light|weight|touch|soft)\b|\blight as a feather\b/g, ' ');
+    // 0.4.83: an animal word that names what a tool/appliance is for ("meat thermometer", "fish scaler", "egg timer") is not an ingredient.
+    t = t.replace(TOOL_USE, ' tool ');
     // common false friends
     t = t.replace(/\b(?:peanut|almond|cashew|hazelnut|walnut|pecan|pistachio|macadamia|coconut|cocoa|cacao|shea|nut|seeds?|apple|sun|sunflower|sesame|pumpkin|soy|soya|body|mango)[- ]butters?\b/g, ' plantbutter ');
     t = t.replace(/\b(?:butter[- ](?:beans?|lettuce|squash|heads?|cups?)|butter(?:beans?|heads?|nuts?|cups?)|egg[- ]plants?)\b/g, ' ');
@@ -279,7 +284,11 @@
       positives.push('materials: ' + A.plant.join(', '));
       if (verdict === 'unknown') verdict = 'vegan';
     }
-    let caution = verdict === 'unknown' ? CAUTION.filter(c => c[0].test(String(text || ''))).map(c => c[1]).slice(0, 2) : [];
+    // 0.4.83: product-type cautions describe what the product IS, so they match the product title (+ category/breadcrumbs),
+    // never description/bullet text ("Watch birds and squirrels enjoy..." on a bag of peanuts).
+    const cautionScope = opts.title != null ? String(opts.title) + '\n' + String(opts.category || '')
+      : String(text || '').split('\n').map(s => s.trim()).filter(Boolean)[0] || '';
+    let caution = verdict === 'unknown' ? CAUTION.filter(c => c[0].test(cautionScope)).map(c => c[1]).slice(0, 2) : [];
     // 0.4.30: unknown/caution + only non-animal materials listed (spec rows, or title/bullets for a caution category) -> 'probably'.
     let probable = null;
     if (opts.allowProbably && verdict === 'unknown' && !matched.length && !explicitNonVegan && ((A && A.hard.length) || caution.length)) {

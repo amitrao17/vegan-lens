@@ -30,7 +30,7 @@ test('wiring: blur on dim, show unblurs, vegan page and option respected', () =>
   const w = fs.readFileSync(__dirname + '/../web.js', 'utf8');
   assert.match(w, /function blurCard[\s\S]*?S\.blurImages \|\| pageCtx\.vegan/);
   assert.match(w, /isDimmed\(el\)\) blurCard\(el\)/);
-  assert.match(w, /vl-w-revealed'\); unblurCard\(el\)/);
-  assert.match(w, /_vlCardImgs \|\| \[\]\)\.forEach\(i => \{ i\.classList\.remove/);
+  assert.match(w, /vl-w-revealed'\);\s*if \(unblur\) unblur\(\)/);
+  assert.match(w, /_vlCardImgs \|\| \[\]\)\.concat\(el\._vlCardImgsKept \|\| \[\]\)\.forEach\(i => \{ i\.classList\.remove/);
   require('./helpers/blurAttr.js').assertEveryBlurAttributed();
 });

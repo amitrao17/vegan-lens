@@ -24,7 +24,7 @@
 
   function clear(el) {
     el.classList.remove('vl-item', 'vl-vegan', 'vl-dim', 'vl-hidden');
-    delete el.dataset.vlHid; delete el.dataset.vlId;
+    delete el.dataset.vlHid; delete el.dataset.vlId; delete el.dataset.vlRevealed;
     el.querySelectorAll(':scope > .vl-badge, :scope > .vl-label, :scope > .vl-swap').forEach(n => n.remove());
     delete el.dataset.vlDone; delete el.dataset.vlVerdict; delete el.dataset.vlAd;
   }
@@ -113,7 +113,15 @@
       const lab = document.createElement('span');
       lab.className = 'vl-label'; lab.textContent = why; lab.title = 'Click to show anyway';
       mark(lab, { compact: true });
-      lab.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); try { chrome.runtime.sendMessage({ type: 'stat', k: 'reveal' }); } catch (x) {} el.classList.remove('vl-dim'); lab.remove(); }, true);
+      const tail = document.createTextNode(' \u00b7 show'); lab.appendChild(tail);
+      const hidCls = el.classList.contains('vl-hidden') ? 'vl-hidden' : 'vl-dim';
+      // 0.4.83: show/hide toggle; the label stays so the item can be hidden again.
+      lab.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        if (el.dataset.vlRevealed === '1') { delete el.dataset.vlRevealed; el.classList.add(hidCls); tail.nodeValue = ' \u00b7 show'; lab.title = 'Click to show anyway'; return; }
+        try { chrome.runtime.sendMessage({ type: 'stat', k: 'reveal' }); } catch (x) {}
+        el.dataset.vlRevealed = '1'; el.classList.remove('vl-dim', 'vl-hidden'); tail.nodeValue = ' \u00b7 hide'; lab.title = 'Click to hide again';
+      }, true);
       el.appendChild(lab); if (sw) { el.appendChild(sw); addOffer(sw, r.matched, title); }
     } else if (r.verdict === 'probably') {
       badge(el, 'vl-badge-probably', '🌱 Probably vegan', 'Listed materials are non-animal (e.g. aluminum, silicone) — not certified' + (r.probable ? ': ' + r.probable.join(', ') : ''));
@@ -192,7 +200,7 @@
     let b = document.getElementById('vl-banner');
     if (b && b.dataset.vlSig === String(sig)) return;
     const first = !b;
-    const r = C.classify(payload, { ...S, attributes, allowProbably: true, beauty: BEAUTY_CAT.test(crumbs), drink: isDrinkPage });
+    const r = C.classify(payload, { ...S, attributes, allowProbably: true, beauty: BEAUTY_CAT.test(crumbs), drink: isDrinkPage, title, category: crumbs }); // 0.4.83: cautions from title/category only
     const rowsNote = r.attributeRows && r.attributeRows.length ? ' · from product details: ' + r.attributeRows.join(', ') : '';
     if (first) { b = document.createElement('div'); b.id = 'vl-banner'; }
     b.dataset.vlSig = String(sig);

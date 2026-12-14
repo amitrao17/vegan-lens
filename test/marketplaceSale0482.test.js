@@ -9,9 +9,9 @@ const R = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
 const card = s => M.cardParts(s.replace(/ \| /g, '\n'));
 
-test('versions agree at 0.4.82', () => {
-  assert.equal(JSON.parse(R('manifest.json')).version, '0.4.82');
-  assert.equal(JSON.parse(R('package.json')).version, '0.4.82');
+test('versions agree at 0.4.83', () => {
+  assert.equal(JSON.parse(R('manifest.json')).version, '0.4.83');
+  assert.equal(JSON.parse(R('package.json')).version, '0.4.83');
 });
 
 test('One Fast Cat Black Friday ad is not a live-animal sale', () => {

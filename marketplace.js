@@ -178,8 +178,15 @@
   function pill(el, cls, text, title) { const b = document.createElement('span'); b.className = 'vl-mp-pill ' + cls; b.textContent = text; if (title) b.title = title; (typeof VeganLensBrand !== 'undefined' ? VeganLensBrand.mark : typeof require === 'function' ? require('./brand.js').mark : (e => e))(b, { compact: true }); el.appendChild(b); return b; }
   function dim(el, why) {
     el.classList.add('vl-mp-dim');
-    const lab = pill(el, 'vl-mp-why', why + ' · show', 'Click to show anyway');
-    lab.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); try { chrome.runtime.sendMessage({ type: 'stat', k: 'reveal' }); } catch (x) {} el.classList.remove('vl-mp-dim'); lab.remove(); }, true);
+    const lab = pill(el, 'vl-mp-why', why, 'Click to show anyway');
+    const tail = document.createTextNode(' \u00b7 show'); lab.appendChild(tail); lab._vlTail = tail;
+    // 0.4.83: show/hide toggle; the pill stays so the listing can be hidden again.
+    lab.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation();
+      if (el.classList.contains('vl-mp-revealed')) { el.classList.remove('vl-mp-revealed'); el.classList.add('vl-mp-dim'); tail.nodeValue = ' \u00b7 show'; lab.title = 'Click to show anyway'; return; }
+      try { chrome.runtime.sendMessage({ type: 'stat', k: 'reveal' }); } catch (x) {}
+      el.classList.remove('vl-mp-dim'); el.classList.add('vl-mp-revealed'); tail.nodeValue = ' \u00b7 hide'; lab.title = 'Click to hide again';
+    }, true);
   }
   function judge(el, title, desc, cost, opts) {
     opts = opts || {};
@@ -247,7 +254,7 @@
     else if (root.insertBefore) root.insertBefore(box, root.firstChild || null);
   }
   function clearAll() {
-    document.querySelectorAll('.vl-mp-pill').forEach(n => n.remove()); document.querySelectorAll('.vl-mp-dim').forEach(n => n.classList.remove('vl-mp-dim'));
+    document.querySelectorAll('.vl-mp-pill').forEach(n => n.remove()); document.querySelectorAll('.vl-mp-dim, .vl-mp-revealed').forEach(n => n.classList.remove('vl-mp-dim', 'vl-mp-revealed'));
     document.querySelectorAll('[data-vl-mp]').forEach(n => delete n.dataset.vlMp); dropBanner();
     counts = { vegan: 0, nonvegan: 0, unknown: 0, context: 0, ads: 0, scanned: 0, caution: 0 }; send();
   }
